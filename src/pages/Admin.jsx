@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Navigate } from "react-router-dom";
 import { getAccounts, addFunds } from "../lib/bank";
 import { formatCurrency, maskAccount, formatDate } from "../lib/format";
 import {
@@ -248,9 +249,6 @@ function Badge({ status }) {
 }
 
 export default function Admin() {
-  const [unlocked, setUnlocked] = useState(
-    () => sessionStorage.getItem("admin_unlocked") === "1",
-  );
   const [allowed, setAllowed] = useState(null); // null = checking
   const [tab, setTab] = useState("cards");
   const [cards, setCards] = useState([]);
@@ -271,7 +269,6 @@ export default function Admin() {
   }
 
   useEffect(() => {
-    if (!unlocked) return;
     isAdmin()
       .then((ok) => {
         setAllowed(ok);
@@ -281,7 +278,7 @@ export default function Admin() {
         setAllowed(false);
         setError(e.message);
       });
-  }, [unlocked]);
+  }, []);
 
   async function act(kind, id, status) {
     setError("");
@@ -298,7 +295,11 @@ export default function Admin() {
     }
   }
 
-  if (!unlocked) return <PasswordGate onUnlock={() => setUnlocked(true)} />;
+  if (allowed === false) return <Navigate to="/app" replace />;
+
+  if (allowed === null) {
+    return <div className="panel"><p className="muted">Checking administrator access…</p></div>;
+  }
 
   const pendingCards = cards.filter((c) => c.status === "Pending").length;
   const pendingLoans = loans.filter((l) => l.status === "Pending").length;

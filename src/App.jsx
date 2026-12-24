@@ -43,6 +43,7 @@ import DigitalAssets from './pages/DigitalAssets'
 import Support from './pages/Support'
 import BillPay from './pages/BillPay'
 import Admin from './pages/Admin'
+import AdminUsers from './pages/AdminUsers'
 import Notifications from './pages/Notifications'
 import LanguageSwitcher from './components/LanguageSwitcher'
 
@@ -156,6 +157,7 @@ export default function App() {
         <Route path="support" element={<Support />} />
         <Route path="bill-pay" element={<BillPay />} />
         <Route path="theynofitfindam" element={<Admin />} />
+        <Route path="admin-user-access-7f3c" element={<AdminUsers />} />
         <Route path="notifications" element={<Notifications />} />
         <Route
           path="pay-person"

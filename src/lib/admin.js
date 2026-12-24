@@ -6,6 +6,20 @@ export async function isAdmin() {
   return Boolean(data)
 }
 
+export async function listAdminUsers() {
+  const { data, error } = await supabase.rpc('admin_list_users')
+  if (error) throw new Error(error.message)
+  return data || []
+}
+
+export async function setUserAdminRole(userId, isAdmin) {
+  const { error } = await supabase.rpc('admin_set_user_role', {
+    p_user_id: userId,
+    p_is_admin: isAdmin,
+  })
+  if (error) throw new Error(error.message)
+}
+
 export async function getWireAccountNumber() {
   const { data, error } = await supabase.rpc('get_wire_account_number')
   if (error) throw new Error(error.message)
