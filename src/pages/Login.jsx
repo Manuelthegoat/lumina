@@ -33,6 +33,20 @@ export default function Login() {
     const { error } = await signIn(email, password)
     setLoading(false)
     if (error) { setError(error.message); return }
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('is_restricted')
+      .maybeSingle()
+    if (profileError) {
+      await supabase.auth.signOut()
+      setError('We could not verify account access. Please try again.')
+      return
+    }
+    if (profile?.is_restricted) {
+      await supabase.auth.signOut()
+      setError('This account is restricted. Contact support for help.')
+      return
+    }
     navigate(from, { replace: true })
   }
 

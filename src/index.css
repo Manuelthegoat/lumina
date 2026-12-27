@@ -802,10 +802,13 @@ h1, h2, h3, h4 { line-height: 1.2; margin: 0 0 0.4em; color: var(--ink); }
 .language-switcher__flag { font-size: 25px; line-height: 1; }
 .language-switcher__trigger svg { transition: transform .18s ease; }
 .language-switcher__trigger svg.is-open { transform: rotate(180deg); }
-.language-switcher__menu { position: absolute; left: 0; bottom: calc(100% + 8px); width: 210px; padding: 6px; border: 1px solid #e3e7ec; border-radius: 10px; background: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
-.language-switcher__menu button { width: 100%; min-height: 44px; padding: 8px 10px; display: flex; align-items: center; gap: 10px; border: 0; border-radius: 7px; background: transparent; color: #202630; text-align: left; font: inherit; cursor: pointer; }
-.language-switcher__menu button:hover, .language-switcher__menu button[aria-checked="true"] { background: #eef4f9; }
-.language-switcher__menu button > span:first-child { font-size: 22px; }
+.language-switcher__menu { position: absolute; left: 0; bottom: calc(100% + 8px); width: min(320px, calc(100vw - 24px)); max-height: min(68vh, 560px); padding: 8px; display: flex; flex-direction: column; gap: 6px; border: 1px solid #e3e7ec; border-radius: 10px; background: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.language-switcher__search { min-height: 42px; padding: 8px 10px; border: 1px solid #d8e0e8; border-radius: 7px; font: inherit; }
+.language-switcher__options { min-height: 0; overflow-y: auto; }
+.language-switcher__menu button { width: 100%; min-height: 42px; padding: 8px 10px; display: flex; align-items: center; gap: 10px; border: 0; border-radius: 7px; background: transparent; color: #202630; text-align: left; font: inherit; cursor: pointer; }
+.language-switcher__menu button:hover, .language-switcher__menu button[aria-selected="true"] { background: #eef4f9; }
+.language-switcher__menu button small { margin-left: auto; color: #637282; text-transform: uppercase; }
+.language-switcher__message { padding: 8px 10px; color: #637282; font-size: 13px; }
 .language-switcher__check { margin-left: auto; color: #0870bd; font-weight: 800; }
 @media (max-width: 600px) {
   .language-switcher { left: 12px; bottom: max(12px, env(safe-area-inset-bottom)); }

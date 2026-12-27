@@ -5,6 +5,8 @@ import Logo from '../components/Logo'
 import { listNotifications, unreadCount, markAllRead, markRead } from '../lib/notifications'
 import { getProfile } from '../lib/profile'
 import { useTranslation } from 'react-i18next'
+import LivePageTranslator from '../components/LivePageTranslator'
+import LanguageSwitcher from '../components/LanguageSwitcher'
 
 function timeAgo(iso) {
   const then = new Date(iso).getTime()
@@ -152,6 +154,8 @@ export default function DashboardLayout() {
 
   return (
     <div className="db">
+      <LivePageTranslator />
+      <LanguageSwitcher />
       {open && <div className="db__scrim" onClick={() => setOpen(false)} />}
       <aside className={`db__side ${open ? 'is-open' : ''}`}>
         <div className="db__logo">

@@ -4,6 +4,10 @@ import { getAccounts, addFunds } from "../lib/bank";
 import { formatCurrency, maskAccount, formatDate } from "../lib/format";
 import {
   isAdmin,
+  listAdminUsers,
+  setUserRestricted,
+  listAdminTransactions,
+  updateAdminTransaction,
   listCardApps,
   listLoanApps,
   listGrantApps,
@@ -48,6 +52,13 @@ const lock = (
 const adminBanner = {
   background: "linear-gradient(120deg, #1a2744 0%, #0b1324 100%)",
 };
+
+function toLocalDateTime(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 16);
+}
 
 function PasswordGate({ onUnlock }) {
   const [pw, setPw] = useState("");
@@ -242,7 +253,7 @@ function Badge({ status }) {
   const cls =
     s === "approved" || s === "active" || s === "paid"
       ? "is-ok"
-      : s === "declined"
+      : s === "declined" || s === "restricted"
         ? "is-no"
         : "is-pending";
   return <span className={`admin__badge ${cls}`}>{status}</span>;
@@ -254,6 +265,11 @@ export default function Admin() {
   const [cards, setCards] = useState([]);
   const [loans, setLoans] = useState([]);
   const [grants, setGrants] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [userQuery, setUserQuery] = useState("");
+  const [transactions, setTransactions] = useState([]);
+  const [transactionQuery, setTransactionQuery] = useState("");
+  const [editingTransaction, setEditingTransaction] = useState(null);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
 
@@ -272,7 +288,10 @@ export default function Admin() {
     isAdmin()
       .then((ok) => {
         setAllowed(ok);
-        if (ok) return reloadReviews();
+        if (ok) return Promise.all([reloadReviews(), listAdminUsers(), listAdminTransactions()]).then(([, userRows, transactionRows]) => {
+          setUsers(userRows);
+          setTransactions(transactionRows);
+        });
       })
       .catch((e) => {
         setAllowed(false);
@@ -288,6 +307,51 @@ export default function Admin() {
       else if (kind === "loan") await setLoanStatus(id, status);
       else await setGrantStatus(id, status);
       await reloadReviews();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function toggleRestriction(user) {
+    const restricted = !user.is_restricted;
+    setError("");
+    setBusyId(user.id);
+    try {
+      await setUserRestricted(user.id, restricted);
+      setUsers((current) => current.map((row) => row.id === user.id ? { ...row, is_restricted: restricted } : row));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  function editTransaction(row) {
+    setEditingTransaction({
+      id: row.id,
+      type: row.type,
+      amount: String(row.amount),
+      description: row.description || "",
+      created_at: toLocalDateTime(row.created_at),
+    });
+    setError("");
+  }
+
+  async function saveTransaction(event) {
+    event.preventDefault();
+    if (!editingTransaction) return;
+    setError("");
+    setBusyId(editingTransaction.id);
+    try {
+      await updateAdminTransaction({
+        ...editingTransaction,
+        amount: Number(editingTransaction.amount),
+        created_at: new Date(editingTransaction.created_at).toISOString(),
+      });
+      setTransactions(await listAdminTransactions());
+      setEditingTransaction(null);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -386,6 +450,8 @@ export default function Admin() {
               Test Funding
             </button>
             <button className={`btn--chip${tab === "wire" ? " is-active" : ""}`} onClick={() => setTab("wire")}>Payment Methods</button>
+            <button className={`btn--chip${tab === "users" ? " is-active" : ""}`} onClick={() => { setTab("users"); setError(""); setUserQuery(""); }}>Users</button>
+            <button className={`btn--chip${tab === "transactions" ? " is-active" : ""}`} onClick={() => { setTab("transactions"); setError(""); setTransactionQuery(""); setEditingTransaction(null); }}>Transactions</button>
           </div>
 
           {error && <div className="alert alert--error">{error}</div>}
@@ -540,6 +606,57 @@ export default function Admin() {
 
           {tab === "test" && <TestFundingPanel />}
           {tab === "wire" && <WireAccountPanel />}
+          {tab === "users" && <div className="panel">
+            <p className="muted">Registered users and their latest sign-in activity.</p>
+            <div className="dc__field" style={{ maxWidth: 480 }}>
+              <label htmlFor="admin-users-search">Find a user</label>
+              <input id="admin-users-search" type="search" value={userQuery} onChange={(event) => setUserQuery(event.target.value)} placeholder="Search by name or email" />
+            </div>
+            {users.length === 0 ? <p className="muted">No registered users.</p> : <div className="txtable-wrap">
+              <table className="txtable">
+                <thead><tr><th>Name</th><th>Email</th><th>Signed up</th><th>Last sign in</th><th>Account</th><th>Action</th></tr></thead>
+                <tbody>{users.filter((user) => `${user.full_name || ""} ${user.email || ""}`.toLowerCase().includes(userQuery.trim().toLowerCase())).map((user) => <tr key={user.id}>
+                  <td data-label="Name">{user.full_name || "—"}</td>
+                  <td data-label="Email">{user.email || "—"}</td>
+                  <td data-label="Signed up">{formatDate(user.created_at)}</td>
+                  <td data-label="Last sign in">{user.last_sign_in_at ? formatDate(user.last_sign_in_at) : "Never"}</td>
+                  <td data-label="Account">{user.is_restricted ? <Badge status="Restricted" /> : <Badge status="Active" />}</td>
+                  <td data-label="Action">{user.is_admin ? <span className="muted">Admin account</span> : <button type="button" className={`btn ${user.is_restricted ? "btn--primary" : "btn--outline admin__btn--no"} admin__btn`} disabled={busyId === user.id} onClick={() => toggleRestriction(user)}>{busyId === user.id ? "Saving…" : user.is_restricted ? "Restore access" : "Restrict account"}</button>}</td>
+                </tr>)}</tbody>
+              </table>
+            </div>}
+          </div>}
+          {tab === "transactions" && <div className="panel">
+            <p className="muted">Edit transaction details. Changes to type or amount also adjust the account balance.</p>
+            <div className="dc__field" style={{ maxWidth: 480 }}>
+              <label htmlFor="admin-transactions-search">Find a transaction</label>
+              <input id="admin-transactions-search" type="search" value={transactionQuery} onChange={(event) => setTransactionQuery(event.target.value)} placeholder="Search name, email, account, or description" />
+            </div>
+            {transactions.length === 0 ? <p className="muted">No transactions found.</p> : <div className="txtable-wrap">
+              <table className="txtable">
+                <thead><tr><th>User</th><th>Account</th><th>Description</th><th>Date</th><th>Type</th><th>Amount</th><th>Action</th></tr></thead>
+                <tbody>{transactions.filter((row) => `${row.user_name || ""} ${row.user_email || ""} ${row.account_name || ""} ${row.description || ""}`.toLowerCase().includes(transactionQuery.trim().toLowerCase())).map((row) => <tr key={row.id}>
+                  <td data-label="User">{row.user_name || "Customer"}<br /><small>{row.user_email || ""}</small></td>
+                  <td data-label="Account">{row.account_name || "—"}</td>
+                  <td data-label="Description">{row.description || "Transaction"}</td>
+                  <td data-label="Date">{formatDate(row.created_at)}</td>
+                  <td data-label="Type">{row.type === "credit" ? "Credit" : "Debit"}</td>
+                  <td data-label="Amount">{formatCurrency(row.amount)}</td>
+                  <td data-label="Action"><button type="button" className="btn btn--outline admin__btn" onClick={() => editTransaction(row)}>Edit</button></td>
+                </tr>)}</tbody>
+              </table>
+            </div>}
+          </div>}
+          {editingTransaction && tab === "transactions" && <div className="panel" style={{ maxWidth: 620 }}>
+            <h2>Edit transaction</h2>
+            <form onSubmit={saveTransaction} className="loan__form">
+              <div className="dc__field"><label htmlFor="admin-edit-type">Type</label><select id="admin-edit-type" value={editingTransaction.type} onChange={(e) => setEditingTransaction({ ...editingTransaction, type: e.target.value })}><option value="credit">Credit</option><option value="debit">Debit</option></select></div>
+              <div className="dc__field"><label htmlFor="admin-edit-amount">Amount</label><input id="admin-edit-amount" type="number" min="0.01" step="0.01" value={editingTransaction.amount} onChange={(e) => setEditingTransaction({ ...editingTransaction, amount: e.target.value })} required /></div>
+              <div className="dc__field"><label htmlFor="admin-edit-description">Description</label><input id="admin-edit-description" maxLength="500" value={editingTransaction.description} onChange={(e) => setEditingTransaction({ ...editingTransaction, description: e.target.value })} /></div>
+              <div className="dc__field"><label htmlFor="admin-edit-date">Date and time</label><input id="admin-edit-date" type="datetime-local" value={editingTransaction.created_at} onChange={(e) => setEditingTransaction({ ...editingTransaction, created_at: e.target.value })} required /></div>
+              <div className="admin__actions"><button type="submit" className="btn btn--primary" disabled={busyId === editingTransaction.id}>{busyId === editingTransaction.id ? "Saving…" : "Save changes"}</button><button type="button" className="btn btn--outline" disabled={busyId === editingTransaction.id} onClick={() => setEditingTransaction(null)}>Cancel</button></div>
+            </form>
+          </div>}
         </>
       )}
     </div>

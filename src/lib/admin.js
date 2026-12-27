@@ -12,6 +12,31 @@ export async function listAdminUsers() {
   return data || []
 }
 
+export async function setUserRestricted(userId, restricted) {
+  const { error } = await supabase.rpc('admin_set_user_restriction', {
+    p_user_id: userId,
+    p_is_restricted: restricted,
+  })
+  if (error) throw new Error(error.message)
+}
+
+export async function listAdminTransactions() {
+  const { data, error } = await supabase.rpc('admin_list_transactions')
+  if (error) throw new Error(error.message)
+  return data || []
+}
+
+export async function updateAdminTransaction(transaction) {
+  const { error } = await supabase.rpc('admin_update_transaction', {
+    p_transaction_id: transaction.id,
+    p_type: transaction.type,
+    p_amount: Number(transaction.amount),
+    p_description: transaction.description,
+    p_created_at: transaction.created_at,
+  })
+  if (error) throw new Error(error.message)
+}
+
 export async function setUserAdminRole(userId, isAdmin) {
   const { error } = await supabase.rpc('admin_set_user_role', {
     p_user_id: userId,

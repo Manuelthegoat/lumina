@@ -22,7 +22,7 @@ const resources = {
 let initialLanguage = 'en'
 try {
   const saved = localStorage.getItem('lumina-language')
-  if (saved && resources[saved]) initialLanguage = saved
+  if (saved && /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$/.test(saved)) initialLanguage = saved
 } catch { /* Storage may be unavailable; English remains the default. */ }
 
 i18n.use(initReactI18next).init({
