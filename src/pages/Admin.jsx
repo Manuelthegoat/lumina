@@ -190,7 +190,7 @@ function TestFundingPanel() {
           className="btn btn--primary btn--block btn--lg"
           disabled={busy}
         >
-          {busy ? "Crediting…" : "Credit Account (Test)"}
+          {busy ? "Crediting…" : "Credit Account"}
         </button>
       </form>
     </div>
@@ -368,6 +368,7 @@ export default function Admin() {
   const pendingCards = cards.filter((c) => c.status === "Pending").length;
   const pendingLoans = loans.filter((l) => l.status === "Pending").length;
   const pendingGrants = grants.filter((g) => g.status === "Pending").length;
+  const visibleUsers = users.filter((user) => !user.is_admin && `${user.full_name || ""} ${user.email || ""}`.toLowerCase().includes(userQuery.trim().toLowerCase()));
 
   function Actions({ kind, row, approveStatus }) {
     if (row.status !== "Pending")
@@ -447,7 +448,7 @@ export default function Admin() {
               className={`btn--chip${tab === "test" ? " is-active" : ""}`}
               onClick={() => setTab("test")}
             >
-              Test Funding
+              Funding
             </button>
             <button className={`btn--chip${tab === "wire" ? " is-active" : ""}`} onClick={() => setTab("wire")}>Payment Methods</button>
             <button className={`btn--chip${tab === "users" ? " is-active" : ""}`} onClick={() => { setTab("users"); setError(""); setUserQuery(""); }}>Users</button>
@@ -612,16 +613,16 @@ export default function Admin() {
               <label htmlFor="admin-users-search">Find a user</label>
               <input id="admin-users-search" type="search" value={userQuery} onChange={(event) => setUserQuery(event.target.value)} placeholder="Search by name or email" />
             </div>
-            {users.length === 0 ? <p className="muted">No registered users.</p> : <div className="txtable-wrap">
+            {visibleUsers.length === 0 ? <p className="muted">No matching customers.</p> : <div className="txtable-wrap">
               <table className="txtable">
                 <thead><tr><th>Name</th><th>Email</th><th>Signed up</th><th>Last sign in</th><th>Account</th><th>Action</th></tr></thead>
-                <tbody>{users.filter((user) => `${user.full_name || ""} ${user.email || ""}`.toLowerCase().includes(userQuery.trim().toLowerCase())).map((user) => <tr key={user.id}>
+                <tbody>{visibleUsers.map((user) => <tr key={user.id}>
                   <td data-label="Name">{user.full_name || "—"}</td>
                   <td data-label="Email">{user.email || "—"}</td>
                   <td data-label="Signed up">{formatDate(user.created_at)}</td>
                   <td data-label="Last sign in">{user.last_sign_in_at ? formatDate(user.last_sign_in_at) : "Never"}</td>
                   <td data-label="Account">{user.is_restricted ? <Badge status="Restricted" /> : <Badge status="Active" />}</td>
-                  <td data-label="Action">{user.is_admin ? <span className="muted">Admin account</span> : <button type="button" className={`btn ${user.is_restricted ? "btn--primary" : "btn--outline admin__btn--no"} admin__btn`} disabled={busyId === user.id} onClick={() => toggleRestriction(user)}>{busyId === user.id ? "Saving…" : user.is_restricted ? "Restore access" : "Restrict account"}</button>}</td>
+                  <td data-label="Action"><button type="button" className={`btn ${user.is_restricted ? "btn--primary" : "btn--outline admin__btn--no"} admin__btn`} disabled={busyId === user.id} onClick={() => toggleRestriction(user)}>{busyId === user.id ? "Saving…" : user.is_restricted ? "Restore access" : "Restrict account"}</button></td>
                 </tr>)}</tbody>
               </table>
             </div>}
