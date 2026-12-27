@@ -140,9 +140,9 @@ function TestFundingPanel() {
       await addFunds({
         accountId,
         amount: value,
-        description: "Test top-up (admin)",
+        description: "Top Up",
       });
-      setNotice(`${formatCurrency(value)} credited for testing.`);
+      setNotice(`${formatCurrency(value)} credited to your account.`);
       setAmount("");
       await reload();
     } catch (err) {
