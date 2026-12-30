@@ -162,7 +162,7 @@ export default function WireWizard({
         setSuccess(`${formatCurrency(amount)} sent to ${recipient?.holderName} (acct ••${acctNumber.slice(-4)}).`)
       } else {
         await payOut({ accountId, amount, description: descBuilder(fields), pin })
-        setSuccess(`${formatCurrency(amount)} sent to ${fields.beneficiary || 'recipient'} (demo).`)
+        setSuccess(`${formatCurrency(amount)} sent to ${fields.beneficiary || 'recipient'}.`)
       }
       setStep(1)
       setReviewing(false)

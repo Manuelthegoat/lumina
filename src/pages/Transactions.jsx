@@ -66,7 +66,7 @@ export default function Transactions() {
         formatDate(t.created_at),
         t.accounts?.name || '',
         t.type === 'credit' ? 'Credit' : 'Debit',
-        'Completed',
+        t.status === 'pending_review' ? 'Under review' : t.status === 'declined' ? 'Declined' : t.status === 'reversed' ? 'Reversed' : 'Completed',
         `${t.type === 'credit' ? '' : '-'}${Number(t.amount).toFixed(2)}`,
       ]),
     ]
@@ -173,8 +173,7 @@ export default function Transactions() {
                       </td>
                       <td data-label="Status">
                         <span className="txstatus">
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
-                          Completed
+                          {t.status === 'pending_review' ? 'Under review' : t.status === 'declined' ? 'Declined' : t.status === 'reversed' ? 'Reversed' : <><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>Completed</>}
                         </span>
                       </td>
                       <td data-label="Amount" className={`right ${credit ? 'amount--up' : 'amount--down'}`}>

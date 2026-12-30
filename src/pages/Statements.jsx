@@ -51,6 +51,7 @@ export default function Statements() {
     const end = new Date(to + 'T23:59:59')
     const rows = tx
       .filter((t) => t.account_id === account.id)
+      .filter((t) => !t.status || t.status === 'posted' || (t.status === 'pending_review' && t.type === 'debit'))
       .filter((t) => {
         const d = new Date(t.created_at)
         return d >= start && d <= end
@@ -70,6 +71,7 @@ export default function Statements() {
         (r) => `<tr>
           <td>${formatDate(r.created_at)}</td>
           <td>${(r.description || 'Transaction').replace(/</g, '&lt;')}</td>
+          <td>${r.status === 'pending_review' ? 'Under review' : 'Posted'}</td>
           <td style="text-align:right;color:${r.type === 'credit' ? '#1b8a5a' : '#c0392b'}">
             ${r.type === 'credit' ? '+' : '-'}${formatCurrency(r.amount)}</td>
         </tr>`
@@ -104,8 +106,8 @@ export default function Statements() {
         <div><span>Total debits</span><strong style="color:#c0392b">-${formatCurrency(statement.debits)}</strong></div>
         <div><span>Closing balance</span><strong>${formatCurrency(statement.closing)}</strong></div>
       </div>
-      <table><thead><tr><th>Date</th><th>Description</th><th style="text-align:right">Amount</th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="3" style="color:#8a97a5">No transactions in this period.</td></tr>'}</tbody></table>
+      <table><thead><tr><th>Date</th><th>Description</th><th>Status</th><th style="text-align:right">Amount</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="4" style="color:#8a97a5">No transactions in this period.</td></tr>'}</tbody></table>
       </body></html>`
   }
 
@@ -201,7 +203,7 @@ export default function Statements() {
           </div>
           <div className="txtable-wrap">
             <table className="txtable">
-              <thead><tr><th>Date</th><th>Description</th><th className="right">Amount</th></tr></thead>
+              <thead><tr><th>Date</th><th>Description</th><th>Status</th><th className="right">Amount</th></tr></thead>
               <tbody>
                 {preview.rows.length === 0 ? (
                   <tr><td colSpan={3} className="muted">No transactions in this period.</td></tr>
@@ -210,6 +212,7 @@ export default function Statements() {
                     <tr key={r.id}>
                       <td data-label="Date">{formatDate(r.created_at)}</td>
                       <td data-label="Description">{r.description || 'Transaction'}</td>
+                      <td data-label="Status">{r.status === 'pending_review' ? 'Under review' : 'Posted'}</td>
                       <td data-label="Amount" className={`right ${r.type === 'credit' ? 'amount--up' : 'amount--down'}`}>
                         {r.type === 'credit' ? '+' : '−'}{formatCurrency(r.amount)}
                       </td>

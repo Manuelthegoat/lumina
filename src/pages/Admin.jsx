@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
-import { getAccounts, addFunds } from "../lib/bank";
 import { formatCurrency, maskAccount, formatDate } from "../lib/format";
 import {
   isAdmin,
@@ -8,6 +7,10 @@ import {
   setUserRestricted,
   listAdminTransactions,
   updateAdminTransaction,
+  getTransactionReviewThreshold,
+  setTransactionReviewThreshold,
+  decideAdminTransaction,
+  reverseAdminTransaction,
   listCardApps,
   listLoanApps,
   listGrantApps,
@@ -17,6 +20,8 @@ import {
   listPaymentMethods,
   savePaymentMethod,
   uploadPaymentQr,
+  listAdminFundingAccounts,
+  adminFundAccount,
 } from "../lib/admin";
 
 const shield = (
@@ -116,11 +121,10 @@ function TestFundingPanel() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   async function reload() {
-    const a = await getAccounts();
+    const a = await listAdminFundingAccounts();
     setAccounts(a);
     setAccountId(
-      (prev) =>
-        prev || a.find((x) => x.type === "checking")?.id || a[0]?.id || "",
+      (prev) => a.some((x) => x.id === prev) ? prev : (a.find((x) => x.type === "checking")?.id || a[0]?.id || ""),
     );
   }
   useEffect(() => {
@@ -137,12 +141,14 @@ function TestFundingPanel() {
     }
     setBusy(true);
     try {
-      await addFunds({
+      const selected = accounts.find((a) => a.id === accountId);
+      if (!selected) throw new Error("Choose an account to fund.");
+      await adminFundAccount({
         accountId,
         amount: value,
-        description: "Top Up",
+        description: "Deposit",
       });
-      setNotice(`${formatCurrency(value)} credited to your account.`);
+      setNotice(`A ${formatCurrency(value)} deposit was recorded for ${selected.full_name || selected.email || "the selected user"}'s ${selected.name} account. Transactions above the review threshold remain pending until approved.`);
       setAmount("");
       await reload();
     } catch (err) {
@@ -156,14 +162,17 @@ function TestFundingPanel() {
       {notice && <div className="alert alert--success">{notice}</div>}
       <form onSubmit={submit} className="loan__form">
         <div className="dc__field">
-          <label>Account</label>
+          <label htmlFor="fund-user-account">User account</label>
           <select
+            id="fund-user-account"
             value={accountId}
             onChange={(e) => setAccountId(e.target.value)}
+            required
           >
+            <option value="">Choose a user account</option>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.name} ({maskAccount(a.account_number)}) —{" "}
+                {a.full_name || a.email || "User"} ({a.email || "no email"}) - {a.name} ({maskAccount(a.account_number)}) -{" "}
                 {formatCurrency(a.balance)}
               </option>
             ))}
@@ -270,6 +279,8 @@ export default function Admin() {
   const [transactions, setTransactions] = useState([]);
   const [transactionQuery, setTransactionQuery] = useState("");
   const [editingTransaction, setEditingTransaction] = useState(null);
+  const [reviewThreshold, setReviewThreshold] = useState("10000");
+  const [thresholdBusy, setThresholdBusy] = useState(false);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState("");
 
@@ -288,9 +299,10 @@ export default function Admin() {
     isAdmin()
       .then((ok) => {
         setAllowed(ok);
-        if (ok) return Promise.all([reloadReviews(), listAdminUsers(), listAdminTransactions()]).then(([, userRows, transactionRows]) => {
+        if (ok) return Promise.all([reloadReviews(), listAdminUsers(), listAdminTransactions(), getTransactionReviewThreshold()]).then(([, userRows, transactionRows, threshold]) => {
           setUsers(userRows);
           setTransactions(transactionRows);
+          setReviewThreshold(String(threshold));
         });
       })
       .catch((e) => {
@@ -359,6 +371,56 @@ export default function Admin() {
     }
   }
 
+  async function saveReviewThreshold(event) {
+    event.preventDefault();
+    setError("");
+    setThresholdBusy(true);
+    try {
+      await setTransactionReviewThreshold(reviewThreshold);
+      setReviewThreshold(String(Number(reviewThreshold)));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setThresholdBusy(false);
+    }
+  }
+
+  async function handleTransactionDecision(row, decision) {
+    setError("");
+    setBusyId(row.id);
+    try {
+      await decideAdminTransaction(row.id, decision);
+      setTransactions(await listAdminTransactions());
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function handleTransactionReverse(row) {
+    if (!window.confirm(`Reverse this ${row.type} of ${formatCurrency(row.amount)} for ${row.user_name || row.user_email || "this user"}?`)) return;
+    setError("");
+    setBusyId(row.id);
+    try {
+      await reverseAdminTransaction(row.id);
+      setTransactions(await listAdminTransactions());
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function reloadTransactions() {
+    setError("");
+    try {
+      setTransactions(await listAdminTransactions());
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   if (allowed === false) return <Navigate to="/app" replace />;
 
   if (allowed === null) {
@@ -368,6 +430,7 @@ export default function Admin() {
   const pendingCards = cards.filter((c) => c.status === "Pending").length;
   const pendingLoans = loans.filter((l) => l.status === "Pending").length;
   const pendingGrants = grants.filter((g) => g.status === "Pending").length;
+  const pendingTransactions = transactions.filter((t) => t.status === "pending_review").length;
   const visibleUsers = users.filter((user) => !user.is_admin && `${user.full_name || ""} ${user.email || ""}`.toLowerCase().includes(userQuery.trim().toLowerCase()));
 
   function Actions({ kind, row, approveStatus }) {
@@ -452,7 +515,7 @@ export default function Admin() {
             </button>
             <button className={`btn--chip${tab === "wire" ? " is-active" : ""}`} onClick={() => setTab("wire")}>Payment Methods</button>
             <button className={`btn--chip${tab === "users" ? " is-active" : ""}`} onClick={() => { setTab("users"); setError(""); setUserQuery(""); }}>Users</button>
-            <button className={`btn--chip${tab === "transactions" ? " is-active" : ""}`} onClick={() => { setTab("transactions"); setError(""); setTransactionQuery(""); setEditingTransaction(null); }}>Transactions</button>
+            <button className={`btn--chip${tab === "transactions" ? " is-active" : ""}`} onClick={() => { setTab("transactions"); setError(""); setTransactionQuery(""); setEditingTransaction(null); reloadTransactions(); }}>Transactions{pendingTransactions ? ` (${pendingTransactions} under review)` : ""}</button>
           </div>
 
           {error && <div className="alert alert--error">{error}</div>}
@@ -628,14 +691,22 @@ export default function Admin() {
             </div>}
           </div>}
           {tab === "transactions" && <div className="panel">
-            <p className="muted">Edit transaction details. Changes to type or amount also adjust the account balance.</p>
+            <p className="muted">Transactions over the review threshold are held from available balances until approved. Posted transactions can be edited or reversed.</p>
+            <form onSubmit={saveReviewThreshold} className="admin__actions" style={{ margin: "16px 0 20px" }}>
+              <div className="dc__field" style={{ maxWidth: 240, margin: 0 }}>
+                <label htmlFor="transaction-review-threshold">Review transactions above</label>
+                <div className="dc__amount"><span>$</span><input id="transaction-review-threshold" type="number" min="0" step="0.01" value={reviewThreshold} onChange={(event) => setReviewThreshold(event.target.value)} required /></div>
+              </div>
+              <button type="submit" className="btn btn--primary admin__btn" disabled={thresholdBusy}>{thresholdBusy ? "Saving…" : "Save threshold"}</button>
+              <button type="button" className="btn btn--outline admin__btn" onClick={reloadTransactions}>Refresh</button>
+            </form>
             <div className="dc__field" style={{ maxWidth: 480 }}>
               <label htmlFor="admin-transactions-search">Find a transaction</label>
               <input id="admin-transactions-search" type="search" value={transactionQuery} onChange={(event) => setTransactionQuery(event.target.value)} placeholder="Search name, email, account, or description" />
             </div>
             {transactions.length === 0 ? <p className="muted">No transactions found.</p> : <div className="txtable-wrap">
               <table className="txtable">
-                <thead><tr><th>User</th><th>Account</th><th>Description</th><th>Date</th><th>Type</th><th>Amount</th><th>Action</th></tr></thead>
+                <thead><tr><th>User</th><th>Account</th><th>Description</th><th>Date</th><th>Type</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
                 <tbody>{transactions.filter((row) => `${row.user_name || ""} ${row.user_email || ""} ${row.account_name || ""} ${row.description || ""}`.toLowerCase().includes(transactionQuery.trim().toLowerCase())).map((row) => <tr key={row.id}>
                   <td data-label="User">{row.user_name || "Customer"}<br /><small>{row.user_email || ""}</small></td>
                   <td data-label="Account">{row.account_name || "—"}</td>
@@ -643,7 +714,20 @@ export default function Admin() {
                   <td data-label="Date">{formatDate(row.created_at)}</td>
                   <td data-label="Type">{row.type === "credit" ? "Credit" : "Debit"}</td>
                   <td data-label="Amount">{formatCurrency(row.amount)}</td>
-                  <td data-label="Action"><button type="button" className="btn btn--outline admin__btn" onClick={() => editTransaction(row)}>Edit</button></td>
+                  <td data-label="Status">{row.status === "pending_review" ? "Under review" : row.status === "reversed" ? "Reversed" : row.status === "declined" ? "Declined" : "Posted"}</td>
+                  <td data-label="Action"><span className="admin__actions">
+                    {row.status === "pending_review" && <>
+                      <button type="button" className="btn btn--primary admin__btn" disabled={busyId === row.id} onClick={() => handleTransactionDecision(row, "approve")}>{busyId === row.id ? "Working…" : "Approve"}</button>
+                      <button type="button" className="btn btn--outline admin__btn admin__btn--no" disabled={busyId === row.id} onClick={() => handleTransactionDecision(row, "decline")}>Decline</button>
+                    </>}
+                    {row.status === "posted" && <>
+                      {!row.reversal_of && <button type="button" className="btn btn--outline admin__btn" onClick={() => editTransaction(row)}>Edit</button>}
+                      {!row.reversal_of && <button type="button" className="btn btn--outline admin__btn admin__btn--no" disabled={busyId === row.id} onClick={() => handleTransactionReverse(row)}>Reverse</button>}
+                      {row.reversal_of && <span className="muted">Reversal entry</span>}
+                    </>}
+                    {row.status === "declined" && <span className="muted">No balance change</span>}
+                    {row.status === "reversed" && <span className="muted">See reversal entry</span>}
+                  </span></td>
                 </tr>)}</tbody>
               </table>
             </div>}

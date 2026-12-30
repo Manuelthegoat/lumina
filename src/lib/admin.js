@@ -12,6 +12,22 @@ export async function listAdminUsers() {
   return data || []
 }
 
+export async function listAdminFundingAccounts() {
+  const { data, error } = await supabase.rpc('admin_list_funding_accounts')
+  if (error) throw new Error(error.message)
+  return data || []
+}
+
+export async function adminFundAccount({ accountId, amount, description }) {
+  const { error } = await supabase.rpc('admin_fund_account', {
+    p_account_id: accountId,
+    p_amount: Number(amount),
+    p_description: description || 'Deposit',
+  })
+  if (error) throw new Error(error.message)
+  return true
+}
+
 export async function setUserRestricted(userId, restricted) {
   const { error } = await supabase.rpc('admin_set_user_restriction', {
     p_user_id: userId,
@@ -34,6 +50,30 @@ export async function updateAdminTransaction(transaction) {
     p_description: transaction.description,
     p_created_at: transaction.created_at,
   })
+  if (error) throw new Error(error.message)
+}
+
+export async function getTransactionReviewThreshold() {
+  const { data, error } = await supabase.rpc('admin_get_transaction_review_threshold')
+  if (error) throw new Error(error.message)
+  return Number(data)
+}
+
+export async function setTransactionReviewThreshold(threshold) {
+  const { error } = await supabase.rpc('admin_set_transaction_review_threshold', { p_threshold: Number(threshold) })
+  if (error) throw new Error(error.message)
+}
+
+export async function decideAdminTransaction(transactionId, decision) {
+  const { error } = await supabase.rpc('admin_decide_transaction', {
+    p_transaction_id: transactionId,
+    p_decision: decision,
+  })
+  if (error) throw new Error(error.message)
+}
+
+export async function reverseAdminTransaction(transactionId) {
+  const { error } = await supabase.rpc('admin_reverse_transaction', { p_transaction_id: transactionId })
   if (error) throw new Error(error.message)
 }
 

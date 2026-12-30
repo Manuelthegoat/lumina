@@ -1,7 +1,6 @@
 import { supabase, currentUserId } from './supabase'
 import { getAccounts, debitAccount, addFunds } from './bank'
 
-// Internal reference prices (USD per unit). Demo values only.
 export const PRICE = { USD: 1, BTC: 43687.6, ETH: 3285.12, USDT: 0.999 }
 export const CRYPTO = ['BTC', 'ETH', 'USDT']
 export const LABEL = { USD: 'USD ($)', BTC: 'BTC (Bitcoin)', ETH: 'ETH (Ethereum)', USDT: 'USDT (Tether)' }
