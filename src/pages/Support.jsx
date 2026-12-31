@@ -161,7 +161,7 @@ export default function Support() {
             </div>
             {active.replies.map((r) => (
               <div key={r.id} className="tkt__msg tkt__msg--you">
-                <small>You • {formatDate(r.created_at)}</small>
+                <small>{r.author_role === 'admin' ? 'Support team' : 'You'} · {formatDate(r.created_at)}</small>
                 <p>{r.body}</p>
               </div>
             ))}

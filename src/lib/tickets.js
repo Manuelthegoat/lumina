@@ -34,7 +34,30 @@ export async function addReply(ticketId, body) {
   const user_id = await currentUserId()
   const { data, error } = await supabase
     .from('ticket_replies')
-    .insert({ ticket_id: ticketId, user_id, body: body.trim() })
+    .insert({ ticket_id: ticketId, user_id, body: body.trim(), author_role: 'customer' })
+    .select()
+    .single()
+  if (error) throw error
+  return data
+}
+
+export async function listAdminTickets() {
+  const { data, error } = await supabase
+    .from('support_tickets')
+    .select('*, ticket_replies(*)')
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return (data || []).map((ticket) => ({
+    ...ticket,
+    replies: (ticket.ticket_replies || []).sort((a, b) => new Date(a.created_at) - new Date(b.created_at)),
+  }))
+}
+
+export async function addAdminReply(ticketId, body) {
+  const user_id = await currentUserId()
+  const { data, error } = await supabase
+    .from('ticket_replies')
+    .insert({ ticket_id: ticketId, user_id, body: body.trim(), author_role: 'admin' })
     .select()
     .single()
   if (error) throw error

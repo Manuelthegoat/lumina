@@ -23,6 +23,7 @@ import {
   listAdminFundingAccounts,
   adminFundAccount,
 } from "../lib/admin";
+import { listAdminTickets, addAdminReply, setTicketStatus } from "../lib/tickets";
 
 const shield = (
   <svg
@@ -158,7 +159,7 @@ function TestFundingPanel() {
     }
   }
   return (
-    <div className="panel" style={{ maxWidth: 560 }}>
+    <div className="panel admin-funding-panel" style={{ maxWidth: 560 }}>
       {notice && <div className="alert alert--success">{notice}</div>}
       <form onSubmit={submit} className="loan__form">
         <div className="dc__field">
@@ -277,6 +278,9 @@ export default function Admin() {
   const [users, setUsers] = useState([]);
   const [userQuery, setUserQuery] = useState("");
   const [transactions, setTransactions] = useState([]);
+  const [supportTickets, setSupportTickets] = useState([]);
+  const [activeSupportTicketId, setActiveSupportTicketId] = useState("");
+  const [supportReply, setSupportReply] = useState("");
   const [transactionQuery, setTransactionQuery] = useState("");
   const [editingTransaction, setEditingTransaction] = useState(null);
   const [reviewThreshold, setReviewThreshold] = useState("10000");
@@ -293,6 +297,52 @@ export default function Admin() {
     setCards(c);
     setLoans(l);
     setGrants(g);
+  }
+
+  async function reloadSupportTickets() {
+    const rows = await listAdminTickets();
+    setSupportTickets(rows);
+    return rows;
+  }
+
+  async function openSupportTab() {
+    setTab("support");
+    setError("");
+    try {
+      await reloadSupportTickets();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function replyToSupportTicket(event) {
+    event.preventDefault();
+    const ticket = supportTickets.find((row) => row.id === activeSupportTicketId);
+    if (!ticket || !supportReply.trim()) return;
+    setError("");
+    setBusyId(ticket.id);
+    try {
+      await addAdminReply(ticket.id, supportReply);
+      setSupportReply("");
+      await reloadSupportTickets();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function toggleSupportTicketStatus(ticket) {
+    setError("");
+    setBusyId(ticket.id);
+    try {
+      await setTicketStatus(ticket.id, ticket.status === "Open" ? "Closed" : "Open");
+      await reloadSupportTickets();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyId("");
+    }
   }
 
   useEffect(() => {
@@ -516,6 +566,7 @@ export default function Admin() {
             <button className={`btn--chip${tab === "wire" ? " is-active" : ""}`} onClick={() => setTab("wire")}>Payment Methods</button>
             <button className={`btn--chip${tab === "users" ? " is-active" : ""}`} onClick={() => { setTab("users"); setError(""); setUserQuery(""); }}>Users</button>
             <button className={`btn--chip${tab === "transactions" ? " is-active" : ""}`} onClick={() => { setTab("transactions"); setError(""); setTransactionQuery(""); setEditingTransaction(null); reloadTransactions(); }}>Transactions{pendingTransactions ? ` (${pendingTransactions} under review)` : ""}</button>
+            <button className={`btn--chip${tab === "support" ? " is-active" : ""}`} onClick={openSupportTab}>Support Tickets{supportTickets.filter((ticket) => ticket.status === "Open").length ? ` (${supportTickets.filter((ticket) => ticket.status === "Open").length})` : ""}</button>
           </div>
 
           {error && <div className="alert alert--error">{error}</div>}
@@ -731,6 +782,41 @@ export default function Admin() {
                 </tr>)}</tbody>
               </table>
             </div>}
+          </div>}
+          {tab === "support" && <div className="admin-support-layout">
+            <section className="panel admin-support-list" aria-label="Support tickets">
+              <div className="loan__form-head">
+                <h2>Support tickets</h2>
+                <button type="button" className="btn btn--outline admin__btn" onClick={() => reloadSupportTickets().catch((err) => setError(err.message))}>Refresh</button>
+              </div>
+              {supportTickets.length === 0 ? <p className="muted">No support tickets found.</p> : <div className="tkt__list">
+                {supportTickets.map((ticket) => {
+                  const customer = users.find((user) => user.id === ticket.user_id);
+                  return <button key={ticket.id} type="button" className={`tkt__row${activeSupportTicketId === ticket.id ? " is-active" : ""}`} onClick={() => { setActiveSupportTicketId(ticket.id); setSupportReply(""); setError(""); }}>
+                    <span className="tkt__info"><strong>{ticket.subject}</strong><small>{ticket.ref} · {customer?.full_name || customer?.email || "Customer"} · {formatDate(ticket.created_at)}</small></span>
+                    <span className={`tkt__status tkt__status--${ticket.status.toLowerCase()}`}>{ticket.status.toUpperCase()}</span>
+                  </button>;
+                })}
+              </div>}
+            </section>
+            {(() => {
+              const ticket = supportTickets.find((row) => row.id === activeSupportTicketId);
+              if (!ticket) return <section className="panel admin-support-detail"><p className="muted">Select a ticket to read and reply.</p></section>;
+              const customer = users.find((user) => user.id === ticket.user_id);
+              return <section className="panel admin-support-detail" aria-label={`Ticket ${ticket.ref}`}>
+                <div className="loan__form-head"><h2>{ticket.subject}</h2><Badge status={ticket.status} /></div>
+                <p className="muted">{ticket.ref} · {customer?.full_name || "Customer"}{customer?.email ? ` (${customer.email})` : ""} · {formatDate(ticket.created_at)}{ticket.category ? ` · ${ticket.category}` : ""}{ticket.priority ? ` · ${ticket.priority} priority` : ""}</p>
+                <div className="tkt__thread">
+                  <div className="tkt__msg"><small>Customer · {formatDate(ticket.created_at)}</small><p>{ticket.message}</p></div>
+                  {ticket.replies.map((reply) => <div key={reply.id} className={`tkt__msg${reply.author_role === "admin" ? " tkt__msg--admin" : ""}`}><small>{reply.author_role === "admin" ? "Support team" : "Customer"} · {formatDate(reply.created_at)}</small><p>{reply.body}</p></div>)}
+                </div>
+                {ticket.status === "Open" && <form className="tkt__reply" onSubmit={replyToSupportTicket}>
+                  <input aria-label="Reply to customer" value={supportReply} onChange={(event) => setSupportReply(event.target.value)} placeholder="Write a reply to the customer" required />
+                  <button type="submit" className="btn btn--primary" disabled={busyId === ticket.id}>{busyId === ticket.id ? "Sending…" : "Send reply"}</button>
+                </form>}
+                <button type="button" className="btn btn--outline admin__btn" style={{ marginTop: 12 }} disabled={busyId === ticket.id} onClick={() => toggleSupportTicketStatus(ticket)}>{ticket.status === "Open" ? "Close ticket" : "Reopen ticket"}</button>
+              </section>;
+            })()}
           </div>}
           {editingTransaction && tab === "transactions" && <div className="panel" style={{ maxWidth: 620 }}>
             <h2>Edit transaction</h2>

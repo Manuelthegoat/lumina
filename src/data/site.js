@@ -2,7 +2,7 @@
 // Mirrors the structure of the reference site, rebuilt under the fictional
 // Lumina Bank brand.
 
-export const DEMO_EMAIL = 'support@luminabank.com'
+export const DEMO_EMAIL = 'support@lumminaabank.com'
 
 // ---------- Mega-menu structure ----------
 export const menus = [
